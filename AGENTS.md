@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Evaluations table is accessed only via server functions using the admin client (RLS on, no policies) — there is no sign-in yet.
+- Evidence analysis runs in src/lib/evaluations.server.ts with the AI gateway Responses API + web_search and a strict JSON schema — keeps verdicts to the four fixed values.
+- Report export uses browser print-to-PDF plus a plain-text download — no PDF library needed.
