@@ -2,10 +2,10 @@ export const VERDICTS = ["supported", "partially_supported", "not_supported", "i
 export type Verdict = (typeof VERDICTS)[number];
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
-  supported: "Claim supported",
-  partially_supported: "Partially supported",
-  not_supported: "Not supported",
-  insufficient_evidence: "Insufficient evidence",
+  supported: "Afirmación respaldada",
+  partially_supported: "Parcialmente respaldada",
+  not_supported: "No respaldada",
+  insufficient_evidence: "Evidencia insuficiente",
 };
 
 export const VERDICT_CLASS: Record<Verdict, string> = {

@@ -16,10 +16,10 @@ export function AppHeader() {
         </Link>
         <nav className="flex items-center gap-1">
           <Link to="/" className={link} activeOptions={{ exact: true }} activeProps={{ className: "text-primary bg-accent" }}>
-            Dashboard
+            Panel
           </Link>
           <Link to="/new" className={link} activeProps={{ className: "text-primary bg-accent" }}>
-            New evaluation
+            Nueva evaluación
           </Link>
         </nav>
       </div>

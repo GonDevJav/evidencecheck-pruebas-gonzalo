@@ -60,7 +60,7 @@ Tasks:
 2. If found, give its exact title, authors and publication year, and quote or closely paraphrase the most relevant excerpt (results/abstract) about the claim.
 3. Judge whether the article supports the vendor claim: "supported", "partially_supported", "not_supported", or "insufficient_evidence" (use this when the reference is not found or does not address the claim).
 4. Give a concise rationale (2-4 sentences) for a hospital procurement committee, noting differences in metrics, populations or settings.
-Do not include links, markdown or inline source citations in any field; keep author lists to at most six names followed by "et al.". If not found, use empty strings for title/authors/excerpt and null for year. Respond in JSON.`;
+Do not include links, markdown or inline source citations in any field; keep author lists to at most six names followed by "et al.". If not found, use empty strings for title/authors/excerpt and null for year. Write article_title exactly as published (original language), but write excerpt and rationale in Spanish (Spain). Respond in JSON.`;
 
   const stream = await streamResponse({
     model: "openai/gpt-6-astra",

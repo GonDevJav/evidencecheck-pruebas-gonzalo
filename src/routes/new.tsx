@@ -13,10 +13,10 @@ import { Textarea } from "@/components/ui/textarea";
 export const Route = createFileRoute("/new")({
   head: () => ({
     meta: [
-      { title: "New evaluation — EvidenceCheck AI" },
-      { name: "description", content: "Submit a vendor claim and its cited scientific reference for verification." },
-      { property: "og:title", content: "New evaluation — EvidenceCheck AI" },
-      { property: "og:description", content: "Submit a vendor claim and its cited scientific reference for verification." },
+      { title: "Nueva evaluación — EvidenceCheck AI" },
+      { name: "description", content: "Envíe la afirmación de un proveedor y su referencia científica para verificarla." },
+      { property: "og:title", content: "Nueva evaluación — EvidenceCheck AI" },
+      { property: "og:description", content: "Envíe la afirmación de un proveedor y su referencia científica para verificarla." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -42,27 +42,27 @@ function NewEvaluation() {
       if (!res.ok) toast.error(res.error);
       navigate({ to: "/results/$id", params: { id } });
     },
-    onError: () => toast.error("Please check the fields and try again."),
+    onError: () => toast.error("Revise los campos e inténtelo de nuevo."),
   });
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">New evaluation</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Enter the vendor's claim and the scientific reference they cite. The reference will be located and checked against the claim.</p>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Nueva evaluación</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Introduzca la afirmación del proveedor y la referencia científica que cita. Se localizará la referencia y se contrastará con la afirmación.</p>
       <form
         className="mt-6 space-y-5 rounded-xl border bg-card p-6 shadow-xs"
         onSubmit={(e) => { e.preventDefault(); m.mutate(); }}
       >
         <div className="grid gap-5 sm:grid-cols-2">
-          <div className="space-y-2"><Label htmlFor="vendor">Vendor name</Label><Input id="vendor" required value={form.vendor_name} onChange={set("vendor_name")} placeholder="e.g. Aidoc" /></div>
-          <div className="space-y-2"><Label htmlFor="product">Product name</Label><Input id="product" required value={form.product_name} onChange={set("product_name")} placeholder="e.g. BriefCase ICH" /></div>
+          <div className="space-y-2"><Label htmlFor="vendor">Nombre del proveedor</Label><Input id="vendor" required value={form.vendor_name} onChange={set("vendor_name")} placeholder="p. ej. Aidoc" /></div>
+          <div className="space-y-2"><Label htmlFor="product">Nombre del producto</Label><Input id="product" required value={form.product_name} onChange={set("product_name")} placeholder="p. ej. BriefCase ICH" /></div>
         </div>
-        <div className="space-y-2"><Label htmlFor="claim">Vendor claim</Label><Textarea id="claim" required minLength={5} rows={3} value={form.claim} onChange={set("claim")} placeholder="e.g. Detects intracranial hemorrhage with 95% sensitivity" /></div>
-        <div className="space-y-2"><Label htmlFor="reference">Scientific reference</Label><Textarea id="reference" required minLength={5} rows={3} value={form.reference} onChange={set("reference")} placeholder="Authors. Title. Journal. Year;Volume:Pages. DOI" /></div>
+        <div className="space-y-2"><Label htmlFor="claim">Afirmación del proveedor</Label><Textarea id="claim" required minLength={5} rows={3} value={form.claim} onChange={set("claim")} placeholder="p. ej. Detecta hemorragia intracraneal con una sensibilidad del 95 %" /></div>
+        <div className="space-y-2"><Label htmlFor="reference">Referencia científica</Label><Textarea id="reference" required minLength={5} rows={3} value={form.reference} onChange={set("reference")} placeholder="Autores. Título. Revista. Año;Volumen:Páginas. DOI" /></div>
         <Button type="submit" className="w-full" disabled={m.isPending}>
-          {m.isPending ? (<><Loader2 className="h-4 w-4 animate-spin" />Analyzing evidence… this can take a minute</>) : "Run evidence analysis"}
+          {m.isPending ? (<><Loader2 className="h-4 w-4 animate-spin" />Analizando la evidencia… puede tardar un minuto</>) : "Analizar evidencia"}
         </Button>
       </form>
     </div>

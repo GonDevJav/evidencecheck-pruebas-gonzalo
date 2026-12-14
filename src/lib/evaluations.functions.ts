@@ -30,7 +30,7 @@ export const runAnalysis = createServerFn({ method: "POST" })
       return { ok: true as const };
     } catch (e) {
       console.error("analysis failed", e);
-      return { ok: false as const, error: "The analysis could not be completed. Please try again." };
+      return { ok: false as const, error: "No se ha podido completar el análisis. Inténtelo de nuevo." };
     }
   });
 
