@@ -2,8 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Building2, CheckCircle2, Clock, FileSearch, Plus } from "lucide-react";
 import { evaluationsQuery } from "@/lib/evaluations.functions";
-import { VERDICTS, VERDICT_LABEL } from "@/lib/verdicts";
-import { VerdictBadge } from "@/components/VerdictBadge";
+import { VERDICTS, VERDICT_LABEL, VERDICT_DOT, finalVerdict } from "@/lib/verdicts";
+import { VerdictBadge, StatusBadge } from "@/components/VerdictBadge";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -23,15 +23,15 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   const { data } = useSuspenseQuery(evaluationsQuery());
-  const analyzed = data.filter((e) => e.status === "analyzed");
-  const pending = data.filter((e) => e.status !== "analyzed");
+  const analyzed = data.filter((e) => e.status !== "pending");
+  const pending = data.filter((e) => e.status !== "validated");
   const vendors = new Set(data.map((e) => e.vendor_name.toLowerCase())).size;
-  const found = analyzed.filter((e) => e.reference_found).length;
+  const found = analyzed.filter((e) => e.reference_match === "found").length;
   const stats = [
     { label: "Proveedores evaluados", value: vendors, icon: Building2 },
     { label: "Análisis completados", value: analyzed.length, icon: CheckCircle2 },
-    { label: "Revisiones pendientes", value: pending.length, icon: Clock },
-    { label: "Referencias verificadas", value: analyzed.length ? `${Math.round((found / analyzed.length) * 100)}%` : "—", icon: FileSearch },
+    { label: "Pendientes de validar", value: pending.length, icon: Clock },
+    { label: "Referencias localizadas", value: analyzed.length ? `${Math.round((found / analyzed.length) * 100)}%` : "—", icon: FileSearch },
   ];
 
   return (
@@ -39,7 +39,7 @@ function Dashboard() {
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Panel de evidencia</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Verificación de las afirmaciones científicas de los proveedores de software de diagnóstico con IA.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Apoyo al comité para verificar si las referencias científicas respaldan las afirmaciones de los proveedores de IA diagnóstica.</p>
         </div>
         <Button asChild>
           <Link to="/new"><Plus className="h-4 w-4" />Nueva evaluación</Link>
@@ -62,19 +62,28 @@ function Dashboard() {
           {data.length === 0 ? (
             <p className="px-5 py-10 text-center text-sm text-muted-foreground">Aún no hay evaluaciones.</p>
           ) : (
-            <ul className="divide-y">
-              {data.map((e) => (
-                <li key={e.id}>
-                  <Link to="/results/$id" params={{ id: e.id }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-4 hover:bg-muted">
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">{e.vendor_name} · {e.product_name}</div>
-                      <div className="truncate text-sm text-muted-foreground">{e.claim}</div>
-                    </div>
-                    <VerdictBadge verdict={e.verdict} status={e.status} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr><th className="px-5 py-3 font-medium">Proveedor</th><th className="px-3 py-3 font-medium">Fecha</th><th className="px-3 py-3 font-medium">Estado</th><th className="px-5 py-3 font-medium">Resultado</th></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {data.map((e) => (
+                    <tr key={e.id} className="hover:bg-muted/60">
+                      <td className="max-w-64 px-5 py-3">
+                        <Link to="/results/$id" params={{ id: e.id }} className="block">
+                          <div className="truncate font-medium text-foreground">{e.vendor_name}</div>
+                          <div className="truncate text-muted-foreground">{e.product_name} · {e.claim}</div>
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">{new Date(e.created_at).toLocaleDateString("es-ES")}</td>
+                      <td className="px-3 py-3"><StatusBadge status={e.status} /></td>
+                      <td className="px-5 py-3">{e.status === "pending" ? <span className="text-muted-foreground">—</span> : <VerdictBadge verdict={e.verdict} human_verdict={e.human_verdict} />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 
@@ -82,12 +91,12 @@ function Dashboard() {
           <h2 className="font-semibold">Distribución de la evidencia</h2>
           <div className="mt-4 space-y-4">
             {VERDICTS.map((v) => {
-              const n = analyzed.filter((e) => e.verdict === v).length;
+              const n = analyzed.filter((e) => finalVerdict(e) === v).length;
               const pct = analyzed.length ? (n / analyzed.length) * 100 : 0;
               return (
                 <div key={v}>
-                  <div className="flex justify-between text-sm"><span>{VERDICT_LABEL[v]}</span><span className="font-medium">{n}</span></div>
-                  <div className="mt-1 h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
+                  <div className="flex justify-between text-sm"><span className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${VERDICT_DOT[v]}`} />{VERDICT_LABEL[v]}</span><span className="font-medium">{n}</span></div>
+                  <div className="mt-1 h-2 rounded-full bg-muted"><div className={`h-2 rounded-full ${VERDICT_DOT[v]}`} style={{ width: `${pct}%` }} /></div>
                 </div>
               );
             })}

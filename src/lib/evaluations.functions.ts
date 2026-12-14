@@ -1,7 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
-import { listEvaluations, getEvaluation, createEvaluation, analyzeEvaluation } from "./evaluations.server";
+import { listEvaluations, getEvaluation, createEvaluation, analyzeEvaluation, listVendorEvaluations, validateEvaluation } from "./evaluations.server";
+import { VERDICTS } from "./verdicts";
+
+export const fetchVendorEvaluations = createServerFn({ method: "GET" })
+  .inputValidator((d) => z.object({ vendor: z.string().min(1).max(200) }).parse(d))
+  .handler(({ data }) => listVendorEvaluations(data.vendor));
+
+export const saveValidation = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ id: z.string().uuid(), human_verdict: z.enum(VERDICTS), reviewer_comments: z.string().max(3000) }).parse(d),
+  )
+  .handler(({ data }) => validateEvaluation(data));
 
 export const fetchEvaluations = createServerFn({ method: "GET" }).handler(() => listEvaluations());
 
@@ -38,3 +49,5 @@ export const evaluationsQuery = () =>
   queryOptions({ queryKey: ["evaluations"], queryFn: () => fetchEvaluations() });
 export const evaluationQuery = (id: string) =>
   queryOptions({ queryKey: ["evaluations", id], queryFn: () => fetchEvaluation({ data: { id } }) });
+export const vendorEvaluationsQuery = (vendor: string) =>
+  queryOptions({ queryKey: ["evaluations", "vendor", vendor], queryFn: () => fetchVendorEvaluations({ data: { vendor } }) });

@@ -1,19 +1,20 @@
 import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Download, Printer } from "lucide-react";
-import { evaluationQuery } from "@/lib/evaluations.functions";
-import { asVerdict, VERDICT_LABEL, type Evaluation } from "@/lib/verdicts";
+import { CheckCircle2, Download, Package } from "lucide-react";
+import { evaluationQuery, vendorEvaluationsQuery } from "@/lib/evaluations.functions";
+import { asMatch, finalVerdict, MATCH_LABEL, STATUS_LABEL, VERDICTS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
 import { VerdictBadge } from "@/components/VerdictBadge";
 import { EvaluationNotFound } from "@/components/EvaluationNotFound";
+import { Disclaimer } from "@/components/Disclaimer";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/report/$id")({
   head: () => ({
     meta: [
       { title: "Informe final — EvidenceCheck AI" },
-      { name: "description", content: "Informe de evaluación de la evidencia de una afirmación de diagnóstico con IA." },
+      { name: "description", content: "Informe de evaluación de la evidencia científica de un proveedor de IA diagnóstica." },
       { property: "og:title", content: "Informe final — EvidenceCheck AI" },
-      { property: "og:description", content: "Informe de evaluación de la evidencia de una afirmación de diagnóstico con IA." },
+      { property: "og:description", content: "Informe de evaluación de la evidencia científica de un proveedor de IA diagnóstica." },
       { property: "og:type", content: "article" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -21,102 +22,93 @@ export const Route = createFileRoute("/report/$id")({
   loader: async ({ context, params }) => {
     const ev = await context.queryClient.ensureQueryData(evaluationQuery(params.id)).catch(() => null);
     if (!ev) throw notFound();
+    await context.queryClient.ensureQueryData(vendorEvaluationsQuery(ev.vendor_name));
   },
   component: Report,
   notFoundComponent: EvaluationNotFound,
   errorComponent: ({ error }: ErrorComponentProps) => <p className="py-16 text-center text-muted-foreground">{error instanceof Error ? error.message : "Algo ha fallado"}</p>,
 });
 
-const RECOMMENDATION: Record<string, string> = {
-  supported: "La evidencia citada respalda la afirmación del proveedor. El comité puede aceptarla, sujeta a validación local.",
-  partially_supported: "La evidencia citada respalda la afirmación solo parcialmente. Solicite aclaraciones o estudios adicionales al proveedor.",
-  not_supported: "La evidencia citada no respalda la afirmación. No debe tenerse en cuenta en las decisiones de compra.",
-  insufficient_evidence: "La evidencia es insuficiente para evaluar la afirmación. Solicite al proveedor una referencia revisada por pares y verificable.",
-};
-
-function downloadText(ev: Evaluation) {
-  const v = asVerdict(ev.verdict);
-  const lines = [
-    "EVIDENCECHECK AI — INFORME FINAL DE EVIDENCIA",
-    `Generado: ${new Date().toLocaleString("es-ES")}`,
-    "",
-    `Proveedor: ${ev.vendor_name}`,
-    `Producto: ${ev.product_name}`,
-    `Afirmación: ${ev.claim}`,
-    `Referencia citada: ${ev.reference}`,
-    "",
-    `Referencia: ${ev.reference_found ? "Encontrada" : "No encontrada"}`,
-    `Evaluación: ${v ? VERDICT_LABEL[v] : "Pendiente"}`,
-    `Título del artículo: ${ev.article_title ?? "—"}`,
-    `Autores: ${ev.authors ?? "—"}`,
-    `Año: ${ev.publication_year ?? "—"}`,
-    `Extracto relevante: ${ev.excerpt ?? "—"}`,
-    "",
-    `Justificación: ${ev.rationale ?? "—"}`,
-    `Recomendación: ${v ? RECOMMENDATION[v] : "—"}`,
-  ];
-  const blob = new Blob([lines.join("\n")], { type: "text/plain" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `informe-evidencia-${ev.vendor_name.replace(/\W+/g, "-").toLowerCase()}.txt`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 function Report() {
   const { id } = Route.useParams();
   const { data: ev } = useSuspenseQuery(evaluationQuery(id));
   if (!ev) return <EvaluationNotFound />;
-  const v = asVerdict(ev.verdict);
+  return <VendorReport id={id} vendor={ev.vendor_name} />;
+}
+
+function VendorReport({ id, vendor }: { id: string; vendor: string }) {
+  const { data: all } = useSuspenseQuery(vendorEvaluationsQuery(vendor));
+  const items = all.filter((e) => e.status !== "pending");
+  const products = [...new Set(all.map((e) => e.product_name))];
+  const validated = items.filter((e) => e.status === "validated").length;
+  const located = items.filter((e) => e.reference_match === "found").length;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <Link to="/results/$id" params={{ id }} className="text-sm text-primary hover:underline">← Volver a los resultados</Link>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => downloadText(ev)}><Download className="h-4 w-4" />Descargar</Button>
-          <Button onClick={() => window.print()}><Printer className="h-4 w-4" />Exportar PDF</Button>
-        </div>
+        <Link to="/results/$id" params={{ id }} className="text-sm text-primary hover:underline">← Volver a la evaluación</Link>
+        <Button onClick={() => window.print()}><Download className="h-4 w-4" />Descargar informe PDF</Button>
       </div>
 
       <article className="space-y-8 rounded-xl border bg-card p-8 shadow-xs">
-        <header className="border-b pb-6">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">EvidenceCheck AI · Informe final</p>
-          <h1 className="mt-2 text-2xl font-semibold">{ev.vendor_name} — {ev.product_name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Evaluado el {new Date(ev.created_at).toLocaleDateString("es-ES")}</p>
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-6">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-wide text-primary">EvidenceCheck AI · Informe final</p>
+            <h1 className="mt-2 text-2xl font-semibold">{vendor}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Generado el {new Date().toLocaleDateString("es-ES")}</p>
+          </div>
+          <div className="text-right text-sm"><p className="text-muted-foreground">Herramientas evaluadas</p><p className="font-medium">{products.join(", ")}</p></div>
         </header>
 
         <section>
-          <h2 className="text-lg font-semibold">Resumen</h2>
-          <p className="mt-2 text-sm leading-relaxed">
-            El proveedor afirma: <em>"{ev.claim}"</em>. La referencia citada{" "}
-            <strong>{ev.reference_found ? "se encontró" : "no se encontró"}</strong> y la afirmación se evaluó como{" "}
-            <strong>{v ? VERDICT_LABEL[v].toLowerCase() : "pendiente"}</strong>.
-          </p>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Package className="h-5 w-5 text-primary" />Datos del proveedor</h2>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[["Afirmaciones evaluadas", items.length], ["Referencias localizadas", `${located}/${items.length}`], ["Validadas por evaluador", `${validated}/${items.length}`], ["Herramientas", products.length]].map(([k, v]) => (
+              <div key={k} className="rounded-lg bg-muted p-3"><div className="text-xl font-semibold">{v}</div><div className="text-xs text-muted-foreground">{k}</div></div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-4 text-sm">
+            {VERDICTS.map((v) => (
+              <span key={v} className="flex items-center gap-2"><span className={`h-3 w-3 rounded-full ${VERDICT_DOT[v]}`} />{VERDICT_LABEL[v]}: <strong>{items.filter((e) => finalVerdict(e) === v).length}</strong></span>
+            ))}
+          </div>
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold">Evaluación de la evidencia</h2>
-          <table className="mt-3 w-full text-sm">
-            <tbody className="divide-y">
-              <tr><td className="w-48 py-2 text-muted-foreground">Referencia citada</td><td className="py-2">{ev.reference}</td></tr>
-              <tr><td className="py-2 text-muted-foreground">Estado de la referencia</td><td className="py-2">{ev.reference_found ? "Encontrada" : "No encontrada"}</td></tr>
-              <tr><td className="py-2 text-muted-foreground">Título del artículo</td><td className="py-2">{ev.article_title ?? "—"}</td></tr>
-              <tr><td className="py-2 text-muted-foreground">Autores</td><td className="py-2">{ev.authors ?? "—"}</td></tr>
-              <tr><td className="py-2 text-muted-foreground">Año</td><td className="py-2">{ev.publication_year ?? "—"}</td></tr>
-              <tr><td className="py-2 text-muted-foreground">Evaluación</td><td className="py-2"><VerdictBadge verdict={ev.verdict} status={ev.status} /></td></tr>
-            </tbody>
-          </table>
-          {ev.excerpt && <blockquote className="mt-4 border-l-4 border-primary bg-brand-soft p-4 text-sm italic">"{ev.excerpt}"</blockquote>}
-          <p className="mt-4 text-sm leading-relaxed">{ev.rationale}</p>
+          <h2 className="text-lg font-semibold">Afirmaciones evaluadas y resultados</h2>
+          <div className="mt-3 space-y-4">
+            {items.map((e, i) => {
+              const match = asMatch(e.reference_match);
+              return (
+                <div key={e.id} className="break-inside-avoid rounded-lg border p-5">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">Afirmación {i + 1} · {e.product_name} · {STATUS_LABEL[e.status] ?? e.status}</p>
+                      <p className="mt-1 font-medium">"{e.claim}"</p>
+                    </div>
+                    <VerdictBadge verdict={e.verdict} human_verdict={e.human_verdict} />
+                  </div>
+                  <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                    <div><dt className="text-muted-foreground">Referencia citada</dt><dd>{e.reference}</dd></div>
+                    <div>
+                      <dt className="text-muted-foreground">Referencia verificada</dt>
+                      <dd>{match ? MATCH_LABEL[match] : "—"}{e.article_title && <> — <em>{e.article_title}</em> ({e.journal ?? "—"}, {e.publication_year ?? "—"})</>}</dd>
+                    </div>
+                  </dl>
+                  <p className="mt-3 text-sm"><span className="text-muted-foreground">Explicación: </span>{e.rationale}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Confianza: {e.confidence ?? "—"}%</p>
+                  <div className="mt-3 rounded-md bg-brand-soft p-3 text-sm">
+                    <p className="flex items-center gap-1.5 font-medium"><CheckCircle2 className="h-4 w-4 text-primary" />Observaciones del evaluador</p>
+                    <p className="mt-1">{e.reviewer_comments ?? (e.status === "validated" ? "Resultado confirmado sin observaciones." : "Pendiente de validación humana.")}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
 
-        <section className="rounded-lg bg-brand-soft p-5">
-          <h2 className="font-semibold">Recomendación para el comité</h2>
-          <p className="mt-1 text-sm">{v ? RECOMMENDATION[v] : "Análisis pendiente."}</p>
-        </section>
-
-        <p className="text-xs text-muted-foreground">Este informe se ha generado con ayuda de IA y debe ser revisado por un evaluador cualificado antes de tomar decisiones de compra.</p>
+        <Disclaimer />
+        <p className="text-xs text-muted-foreground">EvidenceCheck AI no toma decisiones de compra ni realiza evaluaciones clínicas. Su función es apoyar al evaluador con información verificable.</p>
       </article>
     </div>
   );

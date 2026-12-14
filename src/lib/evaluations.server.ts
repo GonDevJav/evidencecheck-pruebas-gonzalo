@@ -1,6 +1,6 @@
 import { streamResponse } from "@lovable.dev/ai-gateway";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { VERDICTS, type Evaluation } from "./verdicts";
+import { VERDICTS, MATCHES, type Evaluation } from "./verdicts";
 
 export async function listEvaluations(): Promise<Evaluation[]> {
   const { data, error } = await supabaseAdmin
@@ -18,6 +18,30 @@ export async function getEvaluation(id: string): Promise<Evaluation | null> {
   return data;
 }
 
+export async function listVendorEvaluations(vendor: string): Promise<Evaluation[]> {
+  const { data, error } = await supabaseAdmin
+    .from("evaluations")
+    .select("*")
+    .eq("vendor_name", vendor)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error("Could not load evaluations");
+  return data;
+}
+
+export async function validateEvaluation(input: { id: string; human_verdict: string; reviewer_comments: string }) {
+  const { error } = await supabaseAdmin
+    .from("evaluations")
+    .update({
+      human_verdict: input.human_verdict,
+      reviewer_comments: input.reviewer_comments || null,
+      validated_at: new Date().toISOString(),
+      status: "validated",
+    })
+    .eq("id", input.id);
+  if (error) throw new Error("Could not save validation");
+}
+
 export async function createEvaluation(input: {
   vendor_name: string;
   product_name: string;
@@ -32,9 +56,14 @@ export async function createEvaluation(input: {
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reference_found", "verdict", "article_title", "authors", "publication_year", "excerpt", "rationale"],
+  required: ["reference_match", "verdict", "article_title", "authors", "publication_year", "journal", "study_type", "sample_size", "study_summary", "excerpt", "rationale", "confidence"],
   properties: {
-    reference_found: { type: "boolean" },
+    reference_match: { type: "string", enum: [...MATCHES] },
+    journal: { type: "string" },
+    study_type: { type: "string" },
+    sample_size: { type: "string" },
+    study_summary: { type: "string" },
+    confidence: { type: "integer" },
     verdict: { type: "string", enum: [...VERDICTS] },
     article_title: { type: "string" },
     authors: { type: "string" },
@@ -56,11 +85,12 @@ Vendor claim: ${ev.claim}
 Cited reference: ${ev.reference}
 
 Tasks:
-1. Determine whether the cited reference exists as a real, identifiable peer-reviewed publication. Search the web to confirm. If you cannot identify it, set reference_found=false.
-2. If found, give its exact title, authors and publication year, and quote or closely paraphrase the most relevant excerpt (results/abstract) about the claim.
-3. Judge whether the article supports the vendor claim: "supported", "partially_supported", "not_supported", or "insufficient_evidence" (use this when the reference is not found or does not address the claim).
-4. Give a concise rationale (2-4 sentences) for a hospital procurement committee, noting differences in metrics, populations or settings.
-Do not include links, markdown or inline source citations in any field; keep author lists to at most six names followed by "et al.". If not found, use empty strings for title/authors/excerpt and null for year. Write article_title exactly as published (original language), but write excerpt and rationale in Spanish (Spain). Respond in JSON.`;
+1. Determine whether the cited reference exists. Search the web to confirm. reference_match: "found" if it matches a real publication, "partial" if a similar publication exists but details (title, authors, journal, year) differ, "not_found" if you cannot identify it.
+2. If found or partial, give the actual article's title (as published), authors (max six, then "et al."), year, journal, study type (in Spanish, e.g. "Estudio retrospectivo multicéntrico"), sample size (in Spanish, e.g. "1.200 pacientes"), a simplified 2-3 sentence summary of the study, and the specific excerpt (quote or close paraphrase) used to justify the verdict.
+3. verdict: "supported", "partially_supported", "not_supported", or "insufficient_evidence" (use this when the reference is not found or does not address the claim).
+4. rationale: brief explanation (2-4 sentences) for a hospital procurement committee of why this verdict was reached.
+5. confidence: 0-100, your confidence in the verdict.
+Do not include links, markdown or inline source citations in any field. If not found, use empty strings for text fields and null for year. Write study_type, sample_size, study_summary, excerpt and rationale in Spanish (Spain). Respond in JSON.`;
 
   const stream = await streamResponse({
     model: "openai/gpt-6-astra",
@@ -73,8 +103,13 @@ Do not include links, markdown or inline source citations in any field; keep aut
     if (event.type === "response.output_text.delta") text += event.delta;
   }
   const r = JSON.parse(text) as {
-    reference_found: boolean;
+    reference_match: string;
     verdict: string;
+    journal: string;
+    study_type: string;
+    sample_size: string;
+    study_summary: string;
+    confidence: number;
     article_title: string;
     authors: string;
     publication_year: number | null;
@@ -85,7 +120,16 @@ Do not include links, markdown or inline source citations in any field; keep aut
     .from("evaluations")
     .update({
       status: "analyzed",
-      reference_found: r.reference_found,
+      reference_found: r.reference_match !== "not_found",
+      reference_match: r.reference_match,
+      journal: r.journal || null,
+      study_type: r.study_type || null,
+      sample_size: r.sample_size || null,
+      study_summary: r.study_summary || null,
+      confidence: Math.max(0, Math.min(100, Math.round(r.confidence))),
+      human_verdict: null,
+      reviewer_comments: null,
+      validated_at: null,
       verdict: r.verdict,
       article_title: r.article_title || null,
       authors: r.authors || null,

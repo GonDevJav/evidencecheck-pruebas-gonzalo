@@ -19,15 +19,24 @@ export type Database = {
           article_title: string | null
           authors: string | null
           claim: string
+          confidence: number | null
           created_at: string
           excerpt: string | null
+          human_verdict: string | null
           id: string
+          journal: string | null
           product_name: string
           publication_year: number | null
           rationale: string | null
           reference: string
           reference_found: boolean | null
+          reference_match: string | null
+          reviewer_comments: string | null
+          sample_size: string | null
           status: string
+          study_summary: string | null
+          study_type: string | null
+          validated_at: string | null
           vendor_name: string
           verdict: string | null
         }
@@ -36,15 +45,24 @@ export type Database = {
           article_title?: string | null
           authors?: string | null
           claim: string
+          confidence?: number | null
           created_at?: string
           excerpt?: string | null
+          human_verdict?: string | null
           id?: string
+          journal?: string | null
           product_name: string
           publication_year?: number | null
           rationale?: string | null
           reference: string
           reference_found?: boolean | null
+          reference_match?: string | null
+          reviewer_comments?: string | null
+          sample_size?: string | null
           status?: string
+          study_summary?: string | null
+          study_type?: string | null
+          validated_at?: string | null
           vendor_name: string
           verdict?: string | null
         }
@@ -52,15 +70,24 @@ export type Database = {
           article_title?: string | null
           authors?: string | null
           claim?: string
+          confidence?: number | null
           created_at?: string
           excerpt?: string | null
+          human_verdict?: string | null
           id?: string
+          journal?: string | null
           product_name?: string
           publication_year?: number | null
           rationale?: string | null
           reference?: string
           reference_found?: boolean | null
+          reference_match?: string | null
+          reviewer_comments?: string | null
+          sample_size?: string | null
           status?: string
+          study_summary?: string | null
+          study_type?: string | null
+          validated_at?: string | null
           vendor_name?: string
           verdict?: string | null
         }
