@@ -244,7 +244,7 @@ export type Dossier = {
 export function groupDossiers(evs: Evaluation[]): Dossier[] {
   const map = new Map<string, Evaluation[]>();
   for (const e of evs) {
-    const key = `${e.vendor_name.trim().toLowerCase()}::${e.product_name.trim().toLowerCase()}`;
+    const key = `${normalizeName(e.vendor_name)}::${normalizeName(e.product_name)}`;
     map.set(key, [...(map.get(key) ?? []), e]);
   }
   return [...map.entries()]
@@ -265,4 +265,44 @@ export function groupDossiers(evs: Evaluation[]): Dossier[] {
       } satisfies Dossier;
     })
     .sort((a, b) => b.lastDate.localeCompare(a.lastDate));
+}
+
+/** Normaliza un nombre para compararlo: minúsculas, sin tildes, espacios ni signos. */
+export function normalizeName(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function editDistance(a: string, b: string): number {
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0] as number;
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j] as number;
+      prev[j] = Math.min(tmp + 1, (prev[j - 1] as number) + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length] as number;
+}
+
+/**
+ * Busca un nombre ya registrado que se parezca al escrito pero no sea idéntico
+ * (por ejemplo "Radi Assist" frente a "RadiAssist", o una errata de una o dos letras).
+ */
+export function similarName(input: string, existing: string[]): string | null {
+  const n = normalizeName(input);
+  if (n.length < 3 || existing.includes(input.trim())) return null;
+  for (const name of existing) {
+    const m = normalizeName(name);
+    if (!m) continue;
+    if (m === n) return name;
+    const maxDist = Math.min(n.length, m.length) >= 8 ? 2 : 1;
+    if (Math.min(n.length, m.length) >= 4 && editDistance(n, m) <= maxDist) return name;
+  }
+  return null;
 }
