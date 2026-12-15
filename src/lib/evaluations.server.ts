@@ -1,6 +1,6 @@
 import { streamResponse } from "@lovable.dev/ai-gateway";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { VERDICTS, MATCHES, type Evaluation } from "./verdicts";
+import { VERDICTS, MATCHES, finalVerdict, type Evaluation, type HistoryEntry } from "./verdicts";
 
 export async function listEvaluations(): Promise<Evaluation[]> {
   const { data, error } = await supabaseAdmin
@@ -29,7 +29,45 @@ export async function listVendorEvaluations(vendor: string): Promise<Evaluation[
   return data;
 }
 
-export async function validateEvaluation(input: { id: string; human_verdict: string; reviewer_comments: string }) {
+async function addHistory(entry: {
+  evaluation_id: string;
+  action: "analyzed" | "confirmed" | "modified";
+  previous_verdict?: string | null;
+  new_verdict?: string | null;
+  reviewer_name?: string | null;
+  comment?: string | null;
+}) {
+  const { error } = await supabaseAdmin.from("evaluation_history").insert(entry);
+  if (error) throw new Error("No se ha podido guardar el historial");
+}
+
+export async function listHistory(evaluationId: string): Promise<HistoryEntry[]> {
+  const { data, error } = await supabaseAdmin
+    .from("evaluation_history")
+    .select("*")
+    .eq("evaluation_id", evaluationId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error("No se ha podido cargar el historial");
+  return data;
+}
+
+export async function listVendorHistory(vendor: string): Promise<HistoryEntry[]> {
+  const evs = await listVendorEvaluations(vendor);
+  if (evs.length === 0) return [];
+  const { data, error } = await supabaseAdmin
+    .from("evaluation_history")
+    .select("*")
+    .in("evaluation_id", evs.map((e) => e.id))
+    .order("created_at", { ascending: true })
+    .limit(1000);
+  if (error) throw new Error("No se ha podido cargar el historial");
+  return data;
+}
+
+export async function validateEvaluation(input: { id: string; human_verdict: string; reviewer_name: string; reviewer_comments: string }) {
+  const ev = await getEvaluation(input.id);
+  if (!ev) throw new Error("Evaluación no encontrada");
   const { error } = await supabaseAdmin
     .from("evaluations")
     .update({
@@ -40,6 +78,14 @@ export async function validateEvaluation(input: { id: string; human_verdict: str
     })
     .eq("id", input.id);
   if (error) throw new Error("No se ha podido guardar la validación");
+  await addHistory({
+    evaluation_id: input.id,
+    action: input.human_verdict === ev.verdict ? "confirmed" : "modified",
+    previous_verdict: finalVerdict(ev),
+    new_verdict: input.human_verdict,
+    reviewer_name: input.reviewer_name,
+    comment: input.reviewer_comments || null,
+  });
 }
 
 export async function createEvaluation(input: {
@@ -140,4 +186,10 @@ Do not include links, URLs, markdown or inline source citations (such as "([site
     })
     .eq("id", id);
   if (error) throw new Error("No se ha podido guardar el análisis");
+  await addHistory({
+    evaluation_id: id,
+    action: "analyzed",
+    previous_verdict: ev.status === "pending" ? null : finalVerdict(ev),
+    new_verdict: r.verdict,
+  });
 }

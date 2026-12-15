@@ -1,16 +1,17 @@
 import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, BookOpen, CheckCircle2, ExternalLink, FileText, Loader2, Quote, Scale, UserCheck, XCircle } from "lucide-react";
-import { evaluationQuery, runAnalysis, saveValidation } from "@/lib/evaluations.functions";
-import { articleLink, asMatch, asVerdict, cleanText, confidenceLevel, isParaphrase, MATCH_LABEL, VERDICTS, VERDICT_DOT, VERDICT_LABEL, type Evaluation, type Verdict } from "@/lib/verdicts";
+import { AlertTriangle, BookOpen, CheckCircle2, ExternalLink, FileText, History, Loader2, Quote, Scale, UserCheck, XCircle } from "lucide-react";
+import { evaluationQuery, historyQuery, runAnalysis, saveValidation } from "@/lib/evaluations.functions";
+import { articleLink, asMatch, asVerdict, cleanText, confidenceLevel, formatDateTime, HISTORY_ACTION_LABEL, isParaphrase, MATCH_LABEL, verdictLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL, type Evaluation, type Verdict } from "@/lib/verdicts";
 import { VerdictBadge, StatusBadge } from "@/components/VerdictBadge";
 import { EvaluationNotFound } from "@/components/EvaluationNotFound";
 import { Disclaimer } from "@/components/Disclaimer";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/results/$id")({
   loader: async ({ context, params }) => {
     const ev = await context.queryClient.ensureQueryData(evaluationQuery(params.id)).catch(() => null);
     if (!ev) throw notFound();
+    await context.queryClient.ensureQueryData(historyQuery(params.id)).catch(() => null);
   },
   component: Results,
   notFoundComponent: EvaluationNotFound,
@@ -86,6 +88,7 @@ function Results() {
           <Analysis ev={ev} />
           <ResultCard ev={ev} />
           <Validation key={ev.validated_at ?? "none"} ev={ev} />
+          <HistoryCard id={ev.id} />
         </>
       )}
     </div>
@@ -176,8 +179,16 @@ function Validation({ ev }: { ev: Evaluation }) {
   const auto = asVerdict(ev.verdict) ?? "insufficient_evidence";
   const [choice, setChoice] = useState<Verdict>(asVerdict(ev.human_verdict) ?? auto);
   const [comments, setComments] = useState(ev.reviewer_comments ?? "");
+  const [reviewer, setReviewer] = useState("");
+  // El nombre se recuerda en este navegador para no tener que escribirlo cada vez.
+  useEffect(() => {
+    try { setReviewer((r) => r || localStorage.getItem("evidencecheck-reviewer") || ""); } catch { /* sin almacenamiento disponible */ }
+  }, []);
   const m = useMutation({
-    mutationFn: (v: Verdict) => save({ data: { id: ev.id, human_verdict: v, reviewer_comments: comments } }),
+    mutationFn: (v: Verdict) => {
+      try { localStorage.setItem("evidencecheck-reviewer", reviewer.trim()); } catch { /* sin almacenamiento disponible */ }
+      return save({ data: { id: ev.id, human_verdict: v, reviewer_name: reviewer.trim(), reviewer_comments: comments } });
+    },
     onSuccess: async () => { toast.success("Validación guardada"); await qc.invalidateQueries({ queryKey: ["evaluations"] }); },
     onError: () => toast.error("No se ha podido guardar la validación."),
   });
@@ -199,16 +210,49 @@ function Validation({ ev }: { ev: Evaluation }) {
         ))}
       </div>
       <div className="mt-5 space-y-2">
+        <Label htmlFor="reviewer">Nombre del evaluador</Label>
+        <Input id="reviewer" required maxLength={120} value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="p. ej. Dra. Ana López, Comité de Evaluación Tecnológica" />
+        <p className="text-xs text-muted-foreground">Queda registrado en el historial de modificaciones de esta evaluación.</p>
+      </div>
+      <div className="mt-5 space-y-2">
         <Label htmlFor="comments">Comentarios del evaluador</Label>
         <Textarea id="comments" rows={3} value={comments} onChange={(e) => setComments(e.target.value)} placeholder="Observaciones, solicitudes al proveedor, limitaciones detectadas…" />
       </div>
       <div className="mt-5 flex flex-wrap gap-2">
         {!modified ? (
-          <Button onClick={() => m.mutate(auto)} disabled={m.isPending}><CheckCircle2 className="h-4 w-4" />Confirmar resultado</Button>
+          <Button onClick={() => m.mutate(auto)} disabled={m.isPending || !reviewer.trim()}><CheckCircle2 className="h-4 w-4" />Confirmar resultado</Button>
         ) : (
-          <Button onClick={() => m.mutate(choice)} disabled={m.isPending}>Guardar resultado modificado</Button>
+          <Button onClick={() => m.mutate(choice)} disabled={m.isPending || !reviewer.trim()}>Guardar resultado modificado</Button>
         )}
       </div>
+    </Card>
+  );
+}
+
+function HistoryCard({ id }: { id: string }) {
+  const { data: history } = useSuspenseQuery(historyQuery(id));
+  return (
+    <Card step="Paso 4" title="Historial de modificaciones" icon={<History className="h-5 w-5" />}>
+      {history.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Todavía no hay cambios registrados en esta evaluación.</p>
+      ) : (
+        <ol className="space-y-4 border-l-2 border-border pl-5">
+          {history.map((h) => (
+            <li key={h.id} className="relative">
+              <span className={cn("absolute -left-[1.6rem] top-1.5 h-3 w-3 rounded-full border-2 border-card", h.action === "modified" ? "bg-warning" : h.action === "confirmed" ? "bg-success" : "bg-primary")} />
+              <p className="text-sm font-semibold">{HISTORY_ACTION_LABEL[h.action] ?? "Cambio"}</p>
+              <p className="text-xs text-muted-foreground">
+                {formatDateTime(h.created_at)} · {h.action === "analyzed" ? "EvidenceCheck AI" : h.reviewer_name ?? "Evaluador sin identificar"}
+              </p>
+              <p className="mt-1 text-sm">
+                {h.previous_verdict ? <>De <strong>{verdictLabel(h.previous_verdict)}</strong> a <strong>{verdictLabel(h.new_verdict)}</strong></> : <>Resultado: <strong>{verdictLabel(h.new_verdict)}</strong></>}
+              </p>
+              {h.comment && <p className="mt-1 text-sm text-muted-foreground">"{h.comment}"</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="mt-4 text-xs text-muted-foreground">El nombre lo escribe el evaluador al validar; el prototipo aún no tiene inicio de sesión.</p>
     </Card>
   );
 }

@@ -1,8 +1,8 @@
 import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { CheckCircle2, Download, ExternalLink, Package } from "lucide-react";
-import { evaluationQuery, vendorEvaluationsQuery } from "@/lib/evaluations.functions";
-import { articleLink, asMatch, cleanText, confidenceLevel, finalVerdict, MATCH_LABEL, statusLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
+import { evaluationQuery, vendorEvaluationsQuery, vendorHistoryQuery } from "@/lib/evaluations.functions";
+import { articleLink, asMatch, cleanText, confidenceLevel, finalVerdict, formatDateTime, HISTORY_ACTION_LABEL, verdictLabel, MATCH_LABEL, statusLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
 import { VerdictBadge } from "@/components/VerdictBadge";
 import { EvaluationNotFound } from "@/components/EvaluationNotFound";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -23,6 +23,7 @@ export const Route = createFileRoute("/report/$id")({
     const ev = await context.queryClient.ensureQueryData(evaluationQuery(params.id)).catch(() => null);
     if (!ev) throw notFound();
     await context.queryClient.ensureQueryData(vendorEvaluationsQuery(ev.vendor_name));
+    await context.queryClient.ensureQueryData(vendorHistoryQuery(ev.vendor_name)).catch(() => null);
   },
   component: Report,
   notFoundComponent: EvaluationNotFound,
@@ -38,6 +39,7 @@ function Report() {
 
 function VendorReport({ id, vendor }: { id: string; vendor: string }) {
   const { data: all } = useSuspenseQuery(vendorEvaluationsQuery(vendor));
+  const { data: history } = useSuspenseQuery(vendorHistoryQuery(vendor));
   const items = all.filter((e) => e.status !== "pending");
   const products = [...new Set(all.map((e) => e.product_name))];
   const validated = items.filter((e) => e.status === "validated").length;
@@ -111,6 +113,24 @@ function VendorReport({ id, vendor }: { id: string; vendor: string }) {
                     <p className="flex items-center gap-1.5 font-medium"><CheckCircle2 className="h-4 w-4 text-primary" />Observaciones del evaluador</p>
                     <p className="mt-1">{e.reviewer_comments ?? (e.status === "validated" ? "Resultado confirmado sin observaciones." : "Pendiente de validación humana.")}</p>
                   </div>
+                  {(() => {
+                    const h = history.filter((x) => x.evaluation_id === e.id);
+                    if (h.length === 0) return null;
+                    return (
+                      <div className="mt-3 text-sm">
+                        <p className="font-medium">Historial de modificaciones</p>
+                        <ul className="mt-1 space-y-1 text-muted-foreground">
+                          {h.map((x) => (
+                            <li key={x.id}>
+                              {formatDateTime(x.created_at)} · {HISTORY_ACTION_LABEL[x.action] ?? "Cambio"} · {x.action === "analyzed" ? "EvidenceCheck AI" : x.reviewer_name ?? "Evaluador sin identificar"}:{" "}
+                              {x.previous_verdict ? `de ${verdictLabel(x.previous_verdict)} a ${verdictLabel(x.new_verdict)}` : verdictLabel(x.new_verdict)}
+                              {x.comment ? ` — "${x.comment}"` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

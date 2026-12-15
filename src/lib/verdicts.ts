@@ -144,3 +144,29 @@ export function confidenceLevel(ev: Pick<Evaluation, "confidence" | "verdict" | 
   if (level === "Baja") notes.push("Revise el artículo original con especial atención.");
   return { level, note: notes.join(" ") };
 }
+
+export type HistoryEntry = {
+  id: string;
+  evaluation_id: string;
+  action: string;
+  previous_verdict: string | null;
+  new_verdict: string | null;
+  reviewer_name: string | null;
+  comment: string | null;
+  created_at: string;
+};
+
+export const HISTORY_ACTION_LABEL: Record<string, string> = {
+  analyzed: "Análisis automático",
+  confirmed: "Resultado confirmado",
+  modified: "Resultado modificado",
+};
+
+export function verdictLabel(v: string | null | undefined): string {
+  const x = asVerdict(v);
+  return x ? VERDICT_LABEL[x] : "Sin veredicto";
+}
+
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
