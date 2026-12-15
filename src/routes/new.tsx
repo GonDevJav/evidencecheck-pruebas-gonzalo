@@ -1,11 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Loader2 } from "lucide-react";
 import { submitEvaluation, runAnalysis, evaluationsQuery } from "@/lib/evaluations.functions";
 import { normalizeName, similarName } from "@/lib/verdicts";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,16 +69,14 @@ function NewEvaluation() {
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="vendor">Nombre del proveedor</Label>
-            <Input id="vendor" required list="vendor-options" autoComplete="off" value={form.vendor_name} onChange={set("vendor_name")} placeholder={vendors.length ? "Elija uno de la lista o escriba uno nuevo" : "p. ej. Aidoc"} />
-            <datalist id="vendor-options">{vendors.map((v) => <option key={v} value={v} />)}</datalist>
+            <ComboInput id="vendor" value={form.vendor_name} options={vendors} onChange={(v) => setForm((f) => ({ ...f, vendor_name: v }))} placeholder={vendors.length ? "Elija de la lista o escriba uno nuevo" : "p. ej. Aidoc"} emptyText="Todavía no hay proveedores registrados" />
             {vendorSuggestion && (
               <Suggestion text={vendorSuggestion} onUse={() => setForm({ ...form, vendor_name: vendorSuggestion })} kind="proveedor" />
             )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="product">Nombre de la herramienta de IA</Label>
-            <Input id="product" required list="product-options" autoComplete="off" value={form.product_name} onChange={set("product_name")} placeholder={products.length ? "Elija una de la lista o escriba una nueva" : "p. ej. BriefCase ICH"} />
-            <datalist id="product-options">{products.map((v) => <option key={v} value={v} />)}</datalist>
+            <ComboInput id="product" value={form.product_name} options={products} onChange={(v) => setForm((f) => ({ ...f, product_name: v }))} placeholder={products.length ? "Elija de la lista o escriba una nueva" : "p. ej. BriefCase ICH"} emptyText={form.vendor_name ? "Este proveedor todavía no tiene herramientas registradas" : "Elija primero el proveedor"} />
             {productSuggestion && (
               <Suggestion text={productSuggestion} onUse={() => setForm({ ...form, product_name: productSuggestion })} kind="herramienta" />
             )}
@@ -110,5 +109,92 @@ function Suggestion({ text, onUse, kind }: { text: string; onUse: () => void; ki
       Ya existe {kind === "proveedor" ? "un proveedor" : "una herramienta"} con un nombre parecido: ¿quiere decir
       <button type="button" onClick={onUse} className="font-semibold underline">{text}</button>?
     </p>
+  );
+}
+
+/** Campo de texto con lista desplegable: se puede elegir una opción existente o escribir una nueva. */
+function ComboInput({ id, value, options, onChange, placeholder, emptyText }: {
+  id: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+  placeholder: string;
+  emptyText: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const q = normalizeName(value);
+  const filtered = q ? options.filter((o) => normalizeName(o).includes(q)) : options;
+  const shown = filtered.length ? filtered : options;
+  const listId = `${id}-options`;
+
+  const choose = (v: string) => {
+    onChange(v);
+    setOpen(false);
+    setActive(-1);
+  };
+
+  return (
+    <div className="relative">
+      <Input
+        ref={inputRef}
+        id={id}
+        required
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        value={value}
+        placeholder={placeholder}
+        className="pr-9"
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(-1); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, shown.length - 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+          else if (e.key === "Enter" && open && active >= 0 && shown[active]) { e.preventDefault(); choose(shown[active]); }
+          else if (e.key === "Escape") setOpen(false);
+        }}
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={open ? "Cerrar la lista" : "Abrir la lista"}
+        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => { setOpen((o) => !o); inputRef.current?.focus(); }}
+      >
+        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 text-sm shadow-md">
+          {options.length === 0 ? (
+            <li className="px-2 py-1.5 text-muted-foreground">{emptyText}</li>
+          ) : (
+            <>
+              {q && filtered.length === 0 && (
+                <li className="px-2 py-1.5 text-xs text-muted-foreground">Ninguno coincide: se registrará como nuevo. Registrados:</li>
+              )}
+              {shown.map((o, i) => (
+                <li
+                  key={o}
+                  role="option"
+                  aria-selected={o === value}
+                  className={cn("flex cursor-pointer items-center justify-between rounded px-2 py-1.5", i === active ? "bg-accent" : "hover:bg-accent")}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => choose(o)}
+                >
+                  {o}
+                  {o === value && <Check className="h-4 w-4 text-primary" />}
+                </li>
+              ))}
+            </>
+          )}
+        </ul>
+      )}
+    </div>
   );
 }
