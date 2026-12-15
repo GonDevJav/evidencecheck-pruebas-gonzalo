@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tans
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { CheckCircle2, Download, ExternalLink, Package } from "lucide-react";
 import { evaluationQuery, vendorEvaluationsQuery, vendorHistoryQuery } from "@/lib/evaluations.functions";
-import { articleLink, asMatch, cleanText, confidenceLevel, finalVerdict, formatDateTime, HISTORY_ACTION_LABEL, verdictLabel, MATCH_LABEL, statusLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
+import { articleLink, asMatch, asProductMatch, asPublicationStatus, PRODUCT_MATCH_LABEL, PUBLICATION_LABEL, cleanText, confidenceLevel, finalVerdict, formatDateTime, HISTORY_ACTION_LABEL, verdictLabel, MATCH_LABEL, statusLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
 import { VerdictBadge } from "@/components/VerdictBadge";
 import { EvaluationNotFound } from "@/components/EvaluationNotFound";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -83,6 +83,8 @@ function VendorReport({ id, vendor }: { id: string; vendor: string }) {
               const match = asMatch(e.reference_match);
               const link = articleLink(e);
               const conf = confidenceLevel(e);
+              const pub = asPublicationStatus(e.publication_status);
+              const pm = asProductMatch(e.product_match);
               return (
                 <div key={e.id} className="break-inside-avoid rounded-lg border p-5">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -107,6 +109,26 @@ function VendorReport({ id, vendor }: { id: string; vendor: string }) {
                       )}
                     </div>
                   </dl>
+                  {(pub || pm || e.population || e.study_setting) && (
+                    <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                      {pub && (
+                        <div>
+                          <dt className="text-muted-foreground">Estado de la publicación</dt>
+                          <dd className={pub === "retracted" ? "font-medium text-destructive" : ""}>
+                            {PUBLICATION_LABEL[pub]}{pub === "retracted" && e.retraction_date ? ` (${e.retraction_date})` : ""}{pub === "retracted" && e.retraction_note ? `. ${e.retraction_note}` : ""}
+                          </dd>
+                        </div>
+                      )}
+                      {pm && (
+                        <div>
+                          <dt className="text-muted-foreground">Coincidencia con el producto</dt>
+                          <dd>{PRODUCT_MATCH_LABEL[pm]}{e.product_match_note ? `. ${cleanText(e.product_match_note)}` : ""}</dd>
+                        </div>
+                      )}
+                      {e.population && (<div><dt className="text-muted-foreground">Población estudiada</dt><dd>{e.population}</dd></div>)}
+                      {e.study_setting && (<div><dt className="text-muted-foreground">Contexto del estudio</dt><dd>{e.study_setting}</dd></div>)}
+                    </dl>
+                  )}
                   <p className="mt-3 text-sm"><span className="text-muted-foreground">Explicación: </span>{cleanText(e.rationale)}</p>
                   <p className="mt-1 text-sm text-muted-foreground">Nivel de confianza: <strong>{conf.level}</strong>. {conf.note}</p>
                   <div className="mt-3 rounded-md bg-brand-soft p-3 text-sm">

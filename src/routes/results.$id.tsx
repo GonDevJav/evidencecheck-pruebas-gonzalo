@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, BookOpen, CheckCircle2, ExternalLink, FileText, History, Loader2, Quote, Scale, UserCheck, XCircle } from "lucide-react";
 import { evaluationQuery, historyQuery, runAnalysis, saveValidation } from "@/lib/evaluations.functions";
-import { articleLink, asMatch, asVerdict, cleanText, confidenceLevel, formatDateTime, HISTORY_ACTION_LABEL, isParaphrase, MATCH_LABEL, verdictLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL, type Evaluation, type Verdict } from "@/lib/verdicts";
+import { articleLink, asMatch, asProductMatch, asPublicationStatus, asVerdict, PRODUCT_MATCH_LABEL, PRODUCT_MATCH_WARNING, PUBLICATION_CLASS, PUBLICATION_LABEL, cleanText, confidenceLevel, formatDateTime, HISTORY_ACTION_LABEL, isParaphrase, MATCH_LABEL, verdictLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL, type Evaluation, type Verdict } from "@/lib/verdicts";
 import { VerdictBadge, StatusBadge } from "@/components/VerdictBadge";
 import { EvaluationNotFound } from "@/components/EvaluationNotFound";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -103,7 +103,10 @@ function Analysis({ ev }: { ev: Evaluation }) {
   const paraphrase = isParaphrase(ev.excerpt);
   const rows: [string, string | number | null][] = [
     ["Título", ev.article_title], ["Autores", ev.authors], ["Año", ev.publication_year], ["Revista", ev.journal], ["Tipo de estudio", ev.study_type], ["Tamaño muestral", ev.sample_size],
+    ["Población estudiada", ev.population ?? null], ["Contexto del estudio", ev.study_setting ?? null],
   ];
+  const pub = asPublicationStatus(ev.publication_status);
+  const pm = asProductMatch(ev.product_match);
   return (
     <Card step="Paso 1" title="Análisis de la referencia" icon={<BookOpen className="h-5 w-5" />}>
       <h3 className="text-sm font-semibold text-muted-foreground">Verificación de existencia</h3>
@@ -126,10 +129,42 @@ function Analysis({ ev }: { ev: Evaluation }) {
       )}
       {match !== "not_found" && (
         <>
+          <h3 className="mt-6 text-sm font-semibold text-muted-foreground">Estado de la publicación</h3>
+          {pub ? (
+            <div className="mt-2">
+              <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium", PUBLICATION_CLASS[pub])}>
+                {pub === "retracted" ? <XCircle className="h-4 w-4" /> : pub === "current" ? <CheckCircle2 className="h-4 w-4" /> : null}
+                {PUBLICATION_LABEL[pub]}{pub === "retracted" && ev.retraction_date ? ` (${ev.retraction_date})` : ""}
+              </span>
+              {pub === "retracted" && (
+                <p className="mt-2 text-sm text-destructive">
+                  {ev.retraction_note ? `${ev.retraction_note} ` : ""}Un artículo retractado no puede usarse como evidencia para respaldar la afirmación.
+                </p>
+              )}
+              {pub === "unknown" && <p className="mt-2 text-xs text-muted-foreground">Compruebe en PubMed si el artículo tiene un aviso de retracción.</p>}
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">No disponible: esta evaluación se analizó antes de añadir esta comprobación.</p>
+          )}
+
+          <h3 className="mt-6 text-sm font-semibold text-muted-foreground">Coincidencia con el producto</h3>
+          {pm ? (
+            <div className={cn("mt-2 flex gap-2 rounded-lg border p-3 text-sm", PRODUCT_MATCH_WARNING.includes(pm) ? "border-caution/40 bg-caution/10" : "border-success/30 bg-success/10")}>
+              {PRODUCT_MATCH_WARNING.includes(pm) ? <AlertTriangle className="h-4 w-4 shrink-0 text-caution" /> : <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
+              <div>
+                <p className="font-semibold">{PRODUCT_MATCH_LABEL[pm]}</p>
+                {ev.product_match_note && <p className="mt-0.5">{cleanText(ev.product_match_note)}</p>}
+              </div>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">No disponible: esta evaluación se analizó antes de añadir esta comprobación.</p>
+          )}
+
           <h3 className="mt-6 text-sm font-semibold text-muted-foreground">Información del estudio</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Datos tal como los describe el estudio. La aplicación no valora si son aplicables a su hospital.</p>
           <dl className="mt-2 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             {rows.map(([k, v]) => (
-              <div key={k} className={k === "Título" ? "sm:col-span-2" : ""}><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v ?? "—"}</dd></div>
+              <div key={k} className={k === "Título" || k === "Población estudiada" || k === "Contexto del estudio" ? "sm:col-span-2" : ""}><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v ?? "—"}</dd></div>
             ))}
           </dl>
           {link && (
@@ -219,6 +254,11 @@ function Validation({ ev }: { ev: Evaluation }) {
           </button>
         ))}
       </div>
+      {choice === "supported" && ev.publication_status === "retracted" && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-destructive">
+          <AlertTriangle className="h-4 w-4 shrink-0" />El artículo está retractado. Si lo marca como respaldado, explique el motivo en los comentarios.
+        </p>
+      )}
       <div className="mt-5 space-y-2">
         <Label htmlFor="reviewer">Nombre del evaluador</Label>
         <Input id="reviewer" required maxLength={120} value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="p. ej. Dra. Ana López, Comité de Evaluación Tecnológica" />

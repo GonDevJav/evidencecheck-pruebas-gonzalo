@@ -61,7 +61,45 @@ export type Evaluation = {
   reviewer_comments: string | null;
   validated_at: string | null;
   created_at: string;
+  publication_status?: string | null;
+  retraction_date?: string | null;
+  retraction_note?: string | null;
+  population?: string | null;
+  study_setting?: string | null;
+  product_match?: string | null;
+  product_match_note?: string | null;
 };
+
+export const PUBLICATION_STATUSES = ["current", "retracted", "unknown"] as const;
+export type PublicationStatus = (typeof PUBLICATION_STATUSES)[number];
+export const PUBLICATION_LABEL: Record<PublicationStatus, string> = {
+  current: "Publicación vigente",
+  retracted: "Artículo retractado",
+  unknown: "Estado de publicación no comprobado",
+};
+export const PUBLICATION_CLASS: Record<PublicationStatus, string> = {
+  current: "border-success/30 bg-success/10 text-success",
+  retracted: "border-destructive/40 bg-destructive/10 text-destructive",
+  unknown: "border-border bg-muted text-muted-foreground",
+};
+export function asPublicationStatus(v: string | null | undefined): PublicationStatus | null {
+  return PUBLICATION_STATUSES.find((x) => x === v) ?? null;
+}
+
+export const PRODUCT_MATCHES = ["same_product", "other_version", "other_product", "general_ai", "unclear"] as const;
+export type ProductMatch = (typeof PRODUCT_MATCHES)[number];
+export const PRODUCT_MATCH_LABEL: Record<ProductMatch, string> = {
+  same_product: "Evalúa el mismo producto",
+  other_version: "Evalúa otra versión del producto",
+  other_product: "Evalúa otro producto",
+  general_ai: "Trata la IA en general, no este producto",
+  unclear: "No queda claro qué producto evalúa",
+};
+/** Coincidencias con el producto que deben revisarse antes de dar por buena la evidencia. */
+export const PRODUCT_MATCH_WARNING: ProductMatch[] = ["other_version", "other_product", "general_ai", "unclear"];
+export function asProductMatch(v: string | null | undefined): ProductMatch | null {
+  return PRODUCT_MATCHES.find((x) => x === v) ?? null;
+}
 
 /** The human reviewer's verdict, when given, overrides the automatic one. */
 export function finalVerdict(ev: Pick<Evaluation, "verdict" | "human_verdict">): Verdict | null {
@@ -125,7 +163,7 @@ export type ConfidenceLevel = { level: "Alta" | "Media" | "Baja"; note: string }
  * Convierte la confianza numérica en un nivel con explicación. Si el resultado no es
  * un respaldo completo, el nivel no puede ser alto.
  */
-export function confidenceLevel(ev: Pick<Evaluation, "confidence" | "verdict" | "reference_match">): ConfidenceLevel {
+export function confidenceLevel(ev: Pick<Evaluation, "confidence" | "verdict" | "reference_match" | "publication_status">): ConfidenceLevel {
   const c = ev.confidence ?? 0;
   let level: ConfidenceLevel["level"] = c >= 80 ? "Alta" : c >= 50 ? "Media" : "Baja";
   const notes = ["Se basa en el resumen del estudio y en la información pública localizada, no en el texto completo del artículo."];
@@ -133,6 +171,9 @@ export function confidenceLevel(ev: Pick<Evaluation, "confidence" | "verdict" | 
   if (level === "Alta" && (v === "partially_supported" || v === "insufficient_evidence")) {
     level = "Media";
     notes.push("Se limita a media porque el resultado no es un respaldo completo de la afirmación.");
+  }
+  if (ev.publication_status === "retracted") {
+    notes.push("El artículo está retractado: no debe usarse como evidencia.");
   }
   if (ev.reference_match === "not_found") {
     level = "Baja";
@@ -171,11 +212,20 @@ export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-/** Afirmación con algún aviso: resultado distinto de "Respaldado" o referencia que no coincide del todo. */
-export function hasAlert(ev: Pick<Evaluation, "status" | "verdict" | "human_verdict" | "reference_match">): boolean {
+/** Afirmación con algún aviso: resultado distinto de "Respaldado", referencia que no coincide del todo, artículo retractado o estudio que no es del mismo producto. */
+export function hasAlert(
+  ev: Pick<Evaluation, "status" | "verdict" | "human_verdict" | "reference_match" | "publication_status" | "product_match">,
+): boolean {
   if (ev.status === "pending") return false;
   const v = finalVerdict(ev);
-  return v !== "supported" || ev.reference_match === "not_found" || ev.reference_match === "partial";
+  const pm = asProductMatch(ev.product_match);
+  return (
+    v !== "supported" ||
+    ev.reference_match === "not_found" ||
+    ev.reference_match === "partial" ||
+    ev.publication_status === "retracted" ||
+    (pm !== null && PRODUCT_MATCH_WARNING.includes(pm))
+  );
 }
 
 export type Dossier = {
