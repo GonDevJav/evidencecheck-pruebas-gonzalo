@@ -1,4 +1,4 @@
-import { finalVerdict, STATUS_LABEL, VERDICT_CLASS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
+import { finalVerdict, statusLabel, VERDICT_CLASS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
 import { cn } from "@/lib/utils";
 
 export function VerdictBadge({ verdict, human_verdict = null, size = "sm" }: { verdict: string | null; human_verdict?: string | null; size?: "sm" | "lg" }) {
@@ -14,5 +14,5 @@ export function VerdictBadge({ verdict, human_verdict = null, size = "sm" }: { v
 
 export function StatusBadge({ status }: { status: string }) {
   const cls = status === "validated" ? "border-success/30 bg-success/10 text-success" : status === "analyzed" ? "border-primary/30 bg-brand-soft text-primary" : "border-border bg-muted text-muted-foreground";
-  return <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium", cls)}>{STATUS_LABEL[status] ?? status}</span>;
+  return <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium", cls)}>{statusLabel(status)}</span>;
 }

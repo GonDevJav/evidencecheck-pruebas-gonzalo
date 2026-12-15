@@ -72,4 +72,75 @@ export const STATUS_LABEL: Record<string, string> = {
   pending: "Sin analizar",
   analyzed: "Pendiente de validación",
   validated: "Validada",
+  completed: "Completado",
+  processing: "Analizando",
+  failed: "Error en el análisis",
 };
+
+/** Etiqueta en castellano para cualquier estado; nunca muestra el valor interno en inglés. */
+export function statusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? "Desconocido";
+}
+
+const MD_LINK = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
+const URL_RE = /https?:\/\/[^\s)\]]+/g;
+
+/**
+ * Quita de un texto los enlaces en formato markdown y las URL sueltas que a veces
+ * añade la búsqueda web, como "([europepmc.org](https://...))".
+ */
+export function cleanText(text: string | null | undefined): string {
+  if (!text) return "";
+  return text
+    .replace(/\(\s*\[[^\]]*\]\(https?:\/\/[^)\s]+\)\s*\)/g, "")
+    .replace(MD_LINK, "$1")
+    .replace(/\(\s*https?:\/\/[^)\s]+\s*\)/g, "")
+    .replace(URL_RE, "")
+    .replace(/\s+([.,;:])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** Enlace al artículo: la primera URL que citó el análisis o, si no hay, una búsqueda del título en PubMed. */
+export function articleLink(ev: Pick<Evaluation, "article_title" | "excerpt" | "rationale" | "study_summary">): { href: string; label: string } | null {
+  const texts = [ev.excerpt, ev.study_summary, ev.rationale].filter(Boolean).join(" ");
+  const urls = texts.match(URL_RE) ?? [];
+  const direct = urls.find((u) => /pubmed|ncbi\.nlm\.nih\.gov|europepmc|doi\.org/i.test(u));
+  // En Europe PMC, "MED/<número>" es el identificador de PubMed: enlazamos directamente a PubMed.
+  const pmid = direct?.match(/europepmc\.org\/(?:article|abstract)\/MED\/(\d+)/i)?.[1];
+  if (pmid) return { href: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, label: "Ver artículo en PubMed" };
+  if (direct) return { href: direct, label: /pubmed|ncbi/i.test(direct) ? "Ver artículo en PubMed" : "Ver artículo original" };
+  if (ev.article_title) return { href: `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(ev.article_title)}`, label: "Buscar el artículo en PubMed" };
+  return null;
+}
+
+/** Indica si el fragmento guardado es en realidad una paráfrasis y no una cita literal. */
+export function isParaphrase(excerpt: string | null | undefined): boolean {
+  return !!excerpt && /par[aá]frasis|paraphras/i.test(excerpt);
+}
+
+export type ConfidenceLevel = { level: "Alta" | "Media" | "Baja"; note: string };
+
+/**
+ * Convierte la confianza numérica en un nivel con explicación. Si el resultado no es
+ * un respaldo completo, el nivel no puede ser alto.
+ */
+export function confidenceLevel(ev: Pick<Evaluation, "confidence" | "verdict" | "reference_match">): ConfidenceLevel {
+  const c = ev.confidence ?? 0;
+  let level: ConfidenceLevel["level"] = c >= 80 ? "Alta" : c >= 50 ? "Media" : "Baja";
+  const notes = ["Se basa en el resumen del estudio y en la información pública localizada, no en el texto completo del artículo."];
+  const v = asVerdict(ev.verdict);
+  if (level === "Alta" && (v === "partially_supported" || v === "insufficient_evidence")) {
+    level = "Media";
+    notes.push("Se limita a media porque el resultado no es un respaldo completo de la afirmación.");
+  }
+  if (ev.reference_match === "not_found") {
+    level = "Baja";
+    notes.push("No se ha localizado la referencia, así que el resultado es solo orientativo.");
+  } else if (ev.reference_match === "partial" && level === "Alta") {
+    level = "Media";
+    notes.push("Algunos datos de la referencia citada no coinciden con la publicación encontrada.");
+  }
+  if (level === "Baja") notes.push("Revise el artículo original con especial atención.");
+  return { level, note: notes.join(" ") };
+}

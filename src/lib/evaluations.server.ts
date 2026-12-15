@@ -8,13 +8,13 @@ export async function listEvaluations(): Promise<Evaluation[]> {
     .select("*")
     .order("created_at", { ascending: false })
     .limit(200);
-  if (error) throw new Error("Could not load evaluations");
+  if (error) throw new Error("No se han podido cargar las evaluaciones");
   return data;
 }
 
 export async function getEvaluation(id: string): Promise<Evaluation | null> {
   const { data, error } = await supabaseAdmin.from("evaluations").select("*").eq("id", id).maybeSingle();
-  if (error) throw new Error("Could not load evaluation");
+  if (error) throw new Error("No se ha podido cargar la evaluación");
   return data;
 }
 
@@ -25,7 +25,7 @@ export async function listVendorEvaluations(vendor: string): Promise<Evaluation[
     .eq("vendor_name", vendor)
     .order("created_at", { ascending: false })
     .limit(100);
-  if (error) throw new Error("Could not load evaluations");
+  if (error) throw new Error("No se han podido cargar las evaluaciones");
   return data;
 }
 
@@ -39,7 +39,7 @@ export async function validateEvaluation(input: { id: string; human_verdict: str
       status: "validated",
     })
     .eq("id", input.id);
-  if (error) throw new Error("Could not save validation");
+  if (error) throw new Error("No se ha podido guardar la validación");
 }
 
 export async function createEvaluation(input: {
@@ -49,7 +49,7 @@ export async function createEvaluation(input: {
   reference: string;
 }): Promise<string> {
   const { data, error } = await supabaseAdmin.from("evaluations").insert(input).select("id").single();
-  if (error) throw new Error("Could not save evaluation");
+  if (error) throw new Error("No se ha podido guardar la evaluación");
   return data.id;
 }
 
@@ -75,7 +75,7 @@ const SCHEMA = {
 
 export async function analyzeEvaluation(id: string): Promise<void> {
   const ev = await getEvaluation(id);
-  if (!ev) throw new Error("Evaluation not found");
+  if (!ev) throw new Error("Evaluación no encontrada");
 
   const prompt = `You are a health technology assessment expert verifying scientific evidence cited by an AI diagnostic software vendor.
 
@@ -86,11 +86,12 @@ Cited reference: ${ev.reference}
 
 Tasks:
 1. Determine whether the cited reference exists. Search the web to confirm. reference_match: "found" if it matches a real publication, "partial" if a similar publication exists but details (title, authors, journal, year) differ, "not_found" if you cannot identify it.
-2. If found or partial, give the actual article's title (as published), authors (max six, then "et al."), year, journal, study type (in Spanish, e.g. "Estudio retrospectivo multicéntrico"), sample size (in Spanish, e.g. "1.200 pacientes"), a simplified 2-3 sentence summary of the study, and the specific excerpt (quote or close paraphrase) used to justify the verdict.
+2. If found or partial, give the actual article's title (as published), authors (max six, then "et al."), year, journal, study type (in Spanish, e.g. "Estudio retrospectivo multicéntrico"), sample size (in Spanish, e.g. "1.200 pacientes"), a simplified 2-3 sentence summary of the study, and the excerpt used to justify the verdict.
+   excerpt rules: copy ONE OR TWO SENTENCES VERBATIM from the article's abstract, in the abstract's original language (usually English), exactly as published, without translating, summarising or paraphrasing. Do not add quotation marks, labels or commentary. If you cannot see the exact wording of the abstract, return an empty string instead of a paraphrase.
 3. verdict: "supported", "partially_supported", "not_supported", or "insufficient_evidence" (use this when the reference is not found or does not address the claim).
 4. rationale: brief explanation (2-4 sentences) for a hospital procurement committee of why this verdict was reached.
-5. confidence: 0-100, your confidence in the verdict.
-Do not include links, markdown or inline source citations in any field. If not found, use empty strings for text fields and null for year. Write study_type, sample_size, study_summary, excerpt and rationale in Spanish (Spain). Respond in JSON.`;
+5. confidence: 0-100, your confidence in the verdict. Be conservative: you usually only see the abstract, so reserve values of 80 or more for clear cases where the reference is found and fully supports or clearly contradicts the claim. Use lower values when the reference only partially matches, when the evidence is insufficient or when the wording of the claim is ambiguous.
+Do not include links, URLs, markdown or inline source citations (such as "([site](url))") in any field. If not found, use empty strings for text fields and null for year. Write study_type, sample_size, study_summary, excerpt and rationale in Spanish (Spain). Respond in JSON.`;
 
   const stream = await streamResponse({
     model: "openai/gpt-6-astra",
@@ -138,5 +139,5 @@ Do not include links, markdown or inline source citations in any field. If not f
       rationale: r.rationale,
     })
     .eq("id", id);
-  if (error) throw new Error("Could not save analysis");
+  if (error) throw new Error("No se ha podido guardar el análisis");
 }

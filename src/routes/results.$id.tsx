@@ -3,9 +3,9 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, BookOpen, CheckCircle2, FileText, Loader2, Quote, Scale, UserCheck, XCircle } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, ExternalLink, FileText, Loader2, Quote, Scale, UserCheck, XCircle } from "lucide-react";
 import { evaluationQuery, runAnalysis, saveValidation } from "@/lib/evaluations.functions";
-import { asMatch, asVerdict, MATCH_LABEL, VERDICTS, VERDICT_DOT, VERDICT_LABEL, type Evaluation, type Verdict } from "@/lib/verdicts";
+import { articleLink, asMatch, asVerdict, cleanText, confidenceLevel, isParaphrase, MATCH_LABEL, VERDICTS, VERDICT_DOT, VERDICT_LABEL, type Evaluation, type Verdict } from "@/lib/verdicts";
 import { VerdictBadge, StatusBadge } from "@/components/VerdictBadge";
 import { EvaluationNotFound } from "@/components/EvaluationNotFound";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -95,6 +95,9 @@ function Results() {
 function Analysis({ ev }: { ev: Evaluation }) {
   const match = asMatch(ev.reference_match) ?? (ev.reference_found ? "found" : "not_found");
   const icon = match === "found" ? <CheckCircle2 className="h-5 w-5 text-success" /> : match === "partial" ? <AlertTriangle className="h-5 w-5 text-caution" /> : <XCircle className="h-5 w-5 text-destructive" />;
+  const link = articleLink(ev);
+  const excerpt = cleanText(ev.excerpt);
+  const paraphrase = isParaphrase(ev.excerpt);
   const rows: [string, string | number | null][] = [
     ["Título", ev.article_title], ["Autores", ev.authors], ["Año", ev.publication_year], ["Revista", ev.journal], ["Tipo de estudio", ev.study_type], ["Tamaño muestral", ev.sample_size],
   ];
@@ -116,12 +119,24 @@ function Analysis({ ev }: { ev: Evaluation }) {
               <div key={k} className={k === "Título" ? "sm:col-span-2" : ""}><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v ?? "—"}</dd></div>
             ))}
           </dl>
-          {ev.study_summary && (<><h3 className="mt-6 text-sm font-semibold text-muted-foreground">Resumen del estudio</h3><p className="mt-2 text-sm leading-relaxed">{ev.study_summary}</p></>)}
-          {ev.excerpt && (
-            <>
-              <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold text-muted-foreground"><Quote className="h-4 w-4" />Fragmento utilizado</h3>
-              <blockquote className="mt-2 border-l-4 border-primary bg-brand-soft p-4 text-sm italic">"{ev.excerpt}"</blockquote>
-            </>
+          {link && (
+            <a href={link.href} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+              <ExternalLink className="h-4 w-4" />{link.label}
+            </a>
+          )}
+          {ev.study_summary && (<><h3 className="mt-6 text-sm font-semibold text-muted-foreground">Resumen del estudio</h3><p className="mt-2 text-sm leading-relaxed">{cleanText(ev.study_summary)}</p></>)}
+          <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold text-muted-foreground"><Quote className="h-4 w-4" />Fragmento literal del estudio</h3>
+          {excerpt && !paraphrase ? (
+            <blockquote className="mt-2 border-l-4 border-primary bg-brand-soft p-4 text-sm italic">"{excerpt}"</blockquote>
+          ) : (
+            <div className="mt-2 flex gap-2 rounded-lg border border-caution/40 bg-caution/10 p-4 text-sm">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-caution" />
+              <p>
+                {paraphrase
+                  ? "El análisis no ha podido obtener una cita literal del resumen y solo ofrece una paráfrasis. Compruebe el texto en el artículo original antes de validar el resultado."
+                  : "No se ha podido obtener una cita literal del resumen. Compruebe el texto en el artículo original antes de validar el resultado."}
+              </p>
+            </div>
           )}
         </>
       )}
@@ -129,19 +144,26 @@ function Analysis({ ev }: { ev: Evaluation }) {
   );
 }
 
+const LEVEL_STYLE = {
+  Alta: { width: "100%", bar: "bg-success" },
+  Media: { width: "66%", bar: "bg-warning" },
+  Baja: { width: "33%", bar: "bg-destructive" },
+} as const;
+
 function ResultCard({ ev }: { ev: Evaluation }) {
-  const c = ev.confidence ?? 0;
+  const conf = confidenceLevel(ev);
+  const style = LEVEL_STYLE[conf.level];
   return (
     <Card step="Paso 2" title="Resultado" icon={<Scale className="h-5 w-5" />}>
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_16rem]">
         <div>
           <VerdictBadge verdict={ev.verdict} size="lg" />
-          <p className="mt-4 text-sm leading-relaxed">{ev.rationale}</p>
+          <p className="mt-4 text-sm leading-relaxed">{cleanText(ev.rationale)}</p>
         </div>
         <div className="rounded-lg border p-4">
-          <div className="flex justify-between text-sm"><span className="text-muted-foreground">Indicador de confianza</span><span className="font-semibold">{ev.confidence ?? "—"}%</span></div>
-          <div className="mt-2 h-2.5 rounded-full bg-muted"><div className="h-2.5 rounded-full bg-primary" style={{ width: `${c}%` }} /></div>
-          <p className="mt-2 text-xs text-muted-foreground">{c >= 80 ? "Confianza alta" : c >= 60 ? "Confianza media" : "Confianza baja: revise con especial atención"}</p>
+          <div className="flex justify-between text-sm"><span className="text-muted-foreground">Nivel de confianza</span><span className="font-semibold">{conf.level}</span></div>
+          <div className="mt-2 h-2.5 rounded-full bg-muted"><div className={cn("h-2.5 rounded-full", style.bar)} style={{ width: style.width }} /></div>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{conf.note}</p>
         </div>
       </div>
     </Card>

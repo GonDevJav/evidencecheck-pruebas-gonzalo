@@ -1,8 +1,8 @@
 import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { CheckCircle2, Download, Package } from "lucide-react";
+import { CheckCircle2, Download, ExternalLink, Package } from "lucide-react";
 import { evaluationQuery, vendorEvaluationsQuery } from "@/lib/evaluations.functions";
-import { asMatch, finalVerdict, MATCH_LABEL, STATUS_LABEL, VERDICTS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
+import { articleLink, asMatch, cleanText, confidenceLevel, finalVerdict, MATCH_LABEL, statusLabel, VERDICTS, VERDICT_DOT, VERDICT_LABEL } from "@/lib/verdicts";
 import { VerdictBadge } from "@/components/VerdictBadge";
 import { EvaluationNotFound } from "@/components/EvaluationNotFound";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -79,11 +79,13 @@ function VendorReport({ id, vendor }: { id: string; vendor: string }) {
           <div className="mt-3 space-y-4">
             {items.map((e, i) => {
               const match = asMatch(e.reference_match);
+              const link = articleLink(e);
+              const conf = confidenceLevel(e);
               return (
                 <div key={e.id} className="break-inside-avoid rounded-lg border p-5">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">Afirmación {i + 1} · {e.product_name} · {STATUS_LABEL[e.status] ?? e.status}</p>
+                      <p className="text-xs text-muted-foreground">Afirmación {i + 1} · {e.product_name} · {statusLabel(e.status)}</p>
                       <p className="mt-1 font-medium">"{e.claim}"</p>
                     </div>
                     <VerdictBadge verdict={e.verdict} human_verdict={e.human_verdict} />
@@ -93,10 +95,18 @@ function VendorReport({ id, vendor }: { id: string; vendor: string }) {
                     <div>
                       <dt className="text-muted-foreground">Referencia verificada</dt>
                       <dd>{match ? MATCH_LABEL[match] : "—"}{e.article_title && <> — <em>{e.article_title}</em> ({e.journal ?? "—"}, {e.publication_year ?? "—"})</>}</dd>
+                      {link && (
+                        <dd className="mt-1">
+                          <a href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                            <ExternalLink className="h-3.5 w-3.5" />{link.label}
+                          </a>
+                          <span className="hidden print:inline"> ({link.href})</span>
+                        </dd>
+                      )}
                     </div>
                   </dl>
-                  <p className="mt-3 text-sm"><span className="text-muted-foreground">Explicación: </span>{e.rationale}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Confianza: {e.confidence ?? "—"}%</p>
+                  <p className="mt-3 text-sm"><span className="text-muted-foreground">Explicación: </span>{cleanText(e.rationale)}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Nivel de confianza: <strong>{conf.level}</strong>. {conf.note}</p>
                   <div className="mt-3 rounded-md bg-brand-soft p-3 text-sm">
                     <p className="flex items-center gap-1.5 font-medium"><CheckCircle2 className="h-4 w-4 text-primary" />Observaciones del evaluador</p>
                     <p className="mt-1">{e.reviewer_comments ?? (e.status === "validated" ? "Resultado confirmado sin observaciones." : "Pendiente de validación humana.")}</p>
