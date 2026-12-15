@@ -67,15 +67,22 @@ export type Database = {
           human_verdict: string | null
           id: string
           journal: string | null
+          population: string | null
+          product_match: string | null
+          product_match_note: string | null
           product_name: string
+          publication_status: string | null
           publication_year: number | null
           rationale: string | null
           reference: string
           reference_found: boolean | null
           reference_match: string | null
+          retraction_date: string | null
+          retraction_note: string | null
           reviewer_comments: string | null
           sample_size: string | null
           status: string
+          study_setting: string | null
           study_summary: string | null
           study_type: string | null
           validated_at: string | null
@@ -93,15 +100,22 @@ export type Database = {
           human_verdict?: string | null
           id?: string
           journal?: string | null
+          population?: string | null
+          product_match?: string | null
+          product_match_note?: string | null
           product_name: string
+          publication_status?: string | null
           publication_year?: number | null
           rationale?: string | null
           reference: string
           reference_found?: boolean | null
           reference_match?: string | null
+          retraction_date?: string | null
+          retraction_note?: string | null
           reviewer_comments?: string | null
           sample_size?: string | null
           status?: string
+          study_setting?: string | null
           study_summary?: string | null
           study_type?: string | null
           validated_at?: string | null
@@ -118,15 +132,22 @@ export type Database = {
           human_verdict?: string | null
           id?: string
           journal?: string | null
+          population?: string | null
+          product_match?: string | null
+          product_match_note?: string | null
           product_name?: string
+          publication_status?: string | null
           publication_year?: number | null
           rationale?: string | null
           reference?: string
           reference_found?: boolean | null
           reference_match?: string | null
+          retraction_date?: string | null
+          retraction_note?: string | null
           reviewer_comments?: string | null
           sample_size?: string | null
           status?: string
+          study_setting?: string | null
           study_summary?: string | null
           study_type?: string | null
           validated_at?: string | null
