@@ -170,3 +170,49 @@ export function verdictLabel(v: string | null | undefined): string {
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
+
+/** Afirmación con algún aviso: resultado distinto de "Respaldado" o referencia que no coincide del todo. */
+export function hasAlert(ev: Pick<Evaluation, "status" | "verdict" | "human_verdict" | "reference_match">): boolean {
+  if (ev.status === "pending") return false;
+  const v = finalVerdict(ev);
+  return v !== "supported" || ev.reference_match === "not_found" || ev.reference_match === "partial";
+}
+
+export type Dossier = {
+  key: string;
+  vendor_name: string;
+  product_name: string;
+  items: Evaluation[];
+  alerts: number;
+  pendingValidation: number;
+  notAnalyzed: number;
+  lastDate: string;
+  status: "pending" | "analyzed" | "validated";
+};
+
+/** Agrupa las afirmaciones en expedientes por proveedor y herramienta. */
+export function groupDossiers(evs: Evaluation[]): Dossier[] {
+  const map = new Map<string, Evaluation[]>();
+  for (const e of evs) {
+    const key = `${e.vendor_name.trim().toLowerCase()}::${e.product_name.trim().toLowerCase()}`;
+    map.set(key, [...(map.get(key) ?? []), e]);
+  }
+  return [...map.entries()]
+    .map(([key, items]) => {
+      const first = items[0] as Evaluation;
+      const notAnalyzed = items.filter((e) => e.status === "pending").length;
+      const pendingValidation = items.filter((e) => e.status === "analyzed").length;
+      return {
+        key,
+        vendor_name: first.vendor_name,
+        product_name: first.product_name,
+        items,
+        alerts: items.filter(hasAlert).length,
+        pendingValidation,
+        notAnalyzed,
+        lastDate: items.reduce((d, e) => (e.created_at > d ? e.created_at : d), first.created_at),
+        status: notAnalyzed ? "pending" : pendingValidation ? "analyzed" : "validated",
+      } satisfies Dossier;
+    })
+    .sort((a, b) => b.lastDate.localeCompare(a.lastDate));
+}

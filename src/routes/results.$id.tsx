@@ -114,6 +114,16 @@ function Analysis({ ev }: { ev: Evaluation }) {
           </div>
         ))}
       </div>
+      {match === "not_found" && (
+        <div className="mt-4 flex gap-3 rounded-lg border border-caution/40 bg-caution/10 p-4 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-caution" />
+          <div className="space-y-1">
+            <p className="font-semibold">No se ha localizado esta referencia en las fuentes consultadas.</p>
+            <p>Esto no significa necesariamente que sea inventada. Puede deberse a un error en la cita (título, autores, revista o año), a que el artículo no esté indexado en PubMed o a que la referencia no exista.</p>
+            <p>Revísela manualmente y, si hace falta, pida al proveedor la referencia completa o el DOI antes de validar el resultado.</p>
+          </div>
+        </div>
+      )}
       {match !== "not_found" && (
         <>
           <h3 className="mt-6 text-sm font-semibold text-muted-foreground">Información del estudio</h3>
