@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      evaluation_history: {
+        Row: {
+          action: string
+          comment: string | null
+          created_at: string
+          evaluation_id: string
+          id: string
+          new_verdict: string | null
+          previous_verdict: string | null
+          reviewer_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          comment?: string | null
+          created_at?: string
+          evaluation_id: string
+          id?: string
+          new_verdict?: string | null
+          previous_verdict?: string | null
+          reviewer_name?: string | null
+        }
+        Update: {
+          action?: string
+          comment?: string | null
+          created_at?: string
+          evaluation_id?: string
+          id?: string
+          new_verdict?: string | null
+          previous_verdict?: string | null
+          reviewer_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evaluation_history_evaluation_id_fkey"
+            columns: ["evaluation_id"]
+            isOneToOne: false
+            referencedRelation: "evaluations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       evaluations: {
         Row: {
           article_title: string | null
